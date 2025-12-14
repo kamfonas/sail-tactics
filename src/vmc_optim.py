@@ -85,9 +85,9 @@ class VMCOptim:
         self.result = gp_minimize(self.score, space, n_calls=n_calls, acq_func='EI')
 
         return {
-            'optimal_leg1_angle': self.result.x[0],
-            'optimal_leg2_angle': self.result.x[1],
-            'minimum_time': -self.result.fun
+            'optimal_leg1_angle': self.result.x[0], # type: ignore
+            'optimal_leg2_angle': self.result.x[1], # type: ignore
+            'minimum_time': -self.result.fun # type: ignore
         }
 
     def evaluate(self):

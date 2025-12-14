@@ -6,6 +6,12 @@ import matplotlib.pyplot as plt
 import math
 import numpy as np
 from scipy.interpolate import CubicSpline
+from typing import cast
+from matplotlib.axes import Axes
+from matplotlib.projections.polar import PolarAxes
+from typing import Optional, Any
+import bisect
+
 # from pyproj import Geod
 
 # # Initialize a global Geod object
@@ -97,9 +103,15 @@ def get_polar_data(boat):
 
     return {
         'angles': base_angles,
-        'speeds': base_speeds,
+        'wind_speeds': base_speeds,
         'data': base_data,
-        'extended_vmg': extended_vmg_lines
+        'beat_angles': beat_angles,
+        'beat_speeds': beat_speeds,
+        'beat_vmgs': beat_vmgs,
+        'run_angles': run_angles,
+        'run_vmgs': run_vmgs,
+        'run_speeds': run_speeds,
+        'extended_vmg': extended_vmg_lines,
     }
     
 #%% Polars from polar_data (half plot)
@@ -124,6 +136,10 @@ def plot_half_polar_data_cubicSpline(boat, polar_data):
 
     # Initialize the polar plot
     fig, ax = plt.subplots(subplot_kw={'projection': 'polar'}, figsize=(8, 6))
+    if isinstance(ax, np.ndarray):
+        ax = ax.flat[0]
+    ax = cast(PolarAxes, ax)
+
 
     # Limit the plot to 0-180 degrees
     ax.set_thetamin(0)
@@ -274,7 +290,7 @@ def calculate_tack_or_jibe(TWAs, SOWs, A, B, TWD):
         raise ValueError("Invalid number of TWAs. Must be none, one or two.")
 
 
-def plot_course_diagram_with_tack(A, B, TWD, polar_line, TWA_VMC, vmc_data):
+def plot_course_diagram_with_tack(A, B, TWD, polar_line, TWA_VMC, vmc_data:Optional[dict]=None):
     """
     Plot the AB course diagram with two optimal heading legs, tack point, and intended course.
     """
@@ -347,7 +363,7 @@ def plot_course_diagram_with_tack(A, B, TWD, polar_line, TWA_VMC, vmc_data):
     plt.arrow(6, 2, wind_dx, wind_dy, head_width=0.5, head_length=0.5, width=0.1, fc="green", ec="green", label="True Wind Direction")
 
     
-    if vmc_data['leg2']:
+    if vmc_data and vmc_data['leg2']:
         leg1_dist_vmc = vmc_data['leg2']["distance_leg1"]
         leg2_dist_vmc = vmc_data['leg2']["distance_leg2"]
         leg1_speed_vmc = vmc_data['leg2']['optimal_leg1_speed']
@@ -386,8 +402,7 @@ def plot_course_diagram_with_tack(A, B, TWD, polar_line, TWA_VMC, vmc_data):
                 fontsize=8, color="purple")
         print(f"Direct Course:\nSOW: {direct_sow:.2f} knots\nElapsed Time: {elapsed_time:.2f} hrs")
     plt.axis("equal")
-    
-    
+        
     # plt.legend()
     plt.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=1, fontsize=10)  # Move legend below the plot
     plt.xlabel("Easting")
@@ -399,29 +414,38 @@ def interpolate_polar_curve(polar_data, TWS):
     """
     Interpolate the polar curve for the given TWS using cubic spline.
     """
+    
+    beat_angles = polar_data['beat_angles']
+    beat_speeds = polar_data['beat_speeds']
+    run_angles  = polar_data['run_angles']
+    run_speeds  = polar_data['run_speeds']
     extended_vmg = polar_data.get("extended_vmg", {})
     base_speeds = sorted(extended_vmg.keys())
     if TWS < base_speeds[0] or TWS > base_speeds[-1]:
         print(f"Warning: TWS={TWS} is outside the polar data range ({base_speeds[0]}–{base_speeds[-1]}).")
         return None
+    if TWS in base_speeds:
+        _line = extended_vmg[TWS]
+        angles = [point[0] for point in _line]
+        interpolated_speeds = [point[1] for point in _line]
+    else:
+        # Find bounding TWS values
+        for i in range(len(base_speeds) - 1):
+            lower_tws, upper_tws = base_speeds[i], base_speeds[i + 1]
+            if lower_tws <= TWS <= upper_tws:
+                break
 
-    # Find bounding TWS values
-    for i in range(len(base_speeds) - 1):
-        lower_tws, upper_tws = base_speeds[i], base_speeds[i + 1]
-        if lower_tws <= TWS <= upper_tws:
-            break
+        lower_line = extended_vmg[lower_tws] # type: ignore
+        upper_line = extended_vmg[upper_tws] # type: ignore
+        angles = [point[0] for point in lower_line]
+        lower_speeds = [point[1] for point in lower_line]
+        upper_speeds = [point[1] for point in upper_line]
 
-    lower_line = extended_vmg[lower_tws]
-    upper_line = extended_vmg[upper_tws]
-    angles = [point[0] for point in lower_line]
-    lower_speeds = [point[1] for point in lower_line]
-    upper_speeds = [point[1] for point in upper_line]
-
-    # Interpolate speeds for the given TWS
-    interpolated_speeds = [
-        np.interp(TWS, [lower_tws, upper_tws], [lower, upper])
-        for lower, upper in zip(lower_speeds, upper_speeds)
-    ]
+        # Interpolate speeds for the given TWS
+        interpolated_speeds = [
+            np.interp(TWS, [lower_tws, upper_tws], [lower, upper]) # type: ignore
+            for lower, upper in zip(lower_speeds, upper_speeds)
+        ]
 
     # Smooth the polar curve using cubic spline
     cubic_spline = CubicSpline(angles, interpolated_speeds, bc_type='natural')
@@ -459,6 +483,9 @@ def plot_polar_diagram(polar_line, TWA_VMC, TWS, vmc_data, margin = 5):
  
     # Create polar plot with increased size
     fig, ax = plt.subplots(subplot_kw={'projection': 'polar'}, figsize=(14, 12))  # Larger figure size
+    if isinstance(ax, np.ndarray):
+        ax = ax.flat[0]
+    ax = cast(PolarAxes, ax)
     ax.set_theta_zero_location("N")  # TWA=0 at the top
     ax.set_theta_direction(-1)       # Angles increase clockwise
 
@@ -476,7 +503,7 @@ def plot_polar_diagram(polar_line, TWA_VMC, TWS, vmc_data, margin = 5):
     ax.annotate('', xy=(np.radians(TWA_VMC), arrow_length), xytext=(0, 0),
                 arrowprops=dict(facecolor='red', edgecolor='red', arrowstyle=arrow_style, lw=1.5),
                 )
-    proxy_artist = plt.Line2D([0], [0], color='red', lw=1.5, linestyle='-', label=rf"$TWA_{{VMC}} = {{TWA_VMC:.2f}}°$")
+    proxy_artist = plt.Line2D([0], [0], color='red', lw=1.5, linestyle='-', label=rf"$TWA_{{VMC}} = {{TWA_VMC:.2f}}°$") # type: ignore
 
     # Plot VMC lines and tangent lines
     def plot_vmc_and_tangent(ax, TWA_VMC, best_twa, best_sow, best_vmc, color, label_prefix):
@@ -507,11 +534,11 @@ def plot_polar_diagram(polar_line, TWA_VMC, TWS, vmc_data, margin = 5):
     # ax.scatter(vmc_data['leg2']['optimal_leg2_angle_rad'],vmc_data['leg2']['optimal_leg2_speed'], color="magenta", label= None) #"Optimal Point (Lwg 2)")
 
     if np.cos(np.radians(TWA_VMC)) >= 0: 
-        proxy_artist_vmg1 = plt.Line2D([0], [0], color='blue', lw=1.5, linestyle='--', label=rf"$VMG = {VMG_upwind_speed * np.cos(np.radians(VMG_upwind_port))} at TWA_{{VMG}} = {VMG_upwind_port:.2f}°$")
-        proxy_artist_vmg2 = plt.Line2D([0], [0], color='blue', lw=1.5, linestyle='--', label=rf"$VMG = {VMG_upwind_speed * np.cos(np.radians(VMG_upwind_starboard))} at TWA_{{VMG}} = {VMG_upwind_starboard:.2f}°$")
+        proxy_artist_vmg1 = plt.Line2D([0], [0], color='blue', lw=1.5, linestyle='--', label=rf"$VMG = {VMG_upwind_speed * np.cos(np.radians(VMG_upwind_port))} at TWA_{{VMG}} = {VMG_upwind_port:.2f}°$") # type: ignore
+        proxy_artist_vmg2 = plt.Line2D([0], [0], color='blue', lw=1.5, linestyle='--', label=rf"$VMG = {VMG_upwind_speed * np.cos(np.radians(VMG_upwind_starboard))} at TWA_{{VMG}} = {VMG_upwind_starboard:.2f}°$") # type: ignore
     else:
-        proxy_artist_vmg1 = plt.Line2D([0], [0], color='blue', lw=1.5, linestyle='--', label=rf"$VMG = {-VMG_downwind_speed * np.cos(np.radians(VMG_downwind_port))} at TWA_{{VMG}} = {VMG_downwind_port:.2f}°$")
-        proxy_artist_vmg2 = plt.Line2D([0], [0], color='blue', lw=1.5, linestyle='--', label=rf"$VMG = {-VMG_downwind_speed * np.cos(np.radians(VMG_downwind_starboard))} at TWA_{{VMG}} = {VMG_downwind_starboard:.2f}°$")
+        proxy_artist_vmg1 = plt.Line2D([0], [0], color='blue', lw=1.5, linestyle='--', label=rf"$VMG = {-VMG_downwind_speed * np.cos(np.radians(VMG_downwind_port))} at TWA_{{VMG}} = {VMG_downwind_port:.2f}°$") # type: ignore
+        proxy_artist_vmg2 = plt.Line2D([0], [0], color='blue', lw=1.5, linestyle='--', label=rf"$VMG = {-VMG_downwind_speed * np.cos(np.radians(VMG_downwind_starboard))} at TWA_{{VMG}} = {VMG_downwind_starboard:.2f}°$") # type: ignore
 
     # Mark the optimal VMG points with X
     # Plot VMG points for both port and starboard tacks

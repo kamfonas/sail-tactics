@@ -103,6 +103,7 @@ def server(input, output, session):
                 "Name": boat.get("name", ""),
                 "Builder": boat.get("boat", {}).get("builder", ""),
                 "Type": boat.get("boat", {}).get("type", ""),
+                "Designer": boat.get("boat",{}).get("designer",""),
                 "Year": boat.get("boat", {}).get("year", ""),
                 "Length (LOA)": boat.get("boat", {}).get("sizes", {}).get("loa", ""),
                 "Beam": boat.get("boat", {}).get("sizes", {}).get("beam", ""),
@@ -140,8 +141,8 @@ def server(input, output, session):
         txt=""
         txt += f"Sail Number: {boat['sailnumber']}\n"
         txt += f"Name: {boat['name']}\n"
-        txt += f"Sail Number: {boat['boat']['builder']}\n"
-        txt += f"Sail Number: {boat['boat']['type']}\n"
+        txt += f"Builder: {boat['boat']['builder']}\n"
+        txt += f"Type: {boat['boat']['type']}\n"
         txt += f"Designer: {boat['boat']['designer']}\n"
         txt += f"Year: {boat['boat']['year']}\n"
         txt += f"LOA: {boat['boat']['sizes']['loa']}\n"
@@ -216,7 +217,11 @@ def server(input, output, session):
     @reactive.Calc
     def polars():
         vars = common_variables()
+        if not vars:
+            return None
         polar_line = interpolate_polar_curve(vars["polar_data"], vars["TWS"])
+        if polar_line is None:
+            return None
         res = preprocess_polar_data(polar_line, vars['TWD'])
         return {"polar_line": polar_line, 
                 "angles_full_rad": res["angles_full_rad"],
@@ -227,8 +232,12 @@ def server(input, output, session):
     @reactive.Calc
     def vmc_results():
         vars = common_variables()
+        if not vars:
+            return None
         pol = polars()
-        vmc_res = calc_vmc_results(pol, vars['A'], vars['B'], vars['TWA_VMC'],margin=vars['margin'])
+        if not pol:
+            return None
+        vmc_res = calc_vmc_results(pol, vars['A'], vars['B'], vars['TWA_VMC'], margin=vars['margin'])
         # Combine results
         return vmc_res
 
