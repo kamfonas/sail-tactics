@@ -28,40 +28,6 @@ def load_boat_data(file_path):
     with open(file_path, 'r') as file:
         return json.load(file)
     
-def filter_boats(boats, sailnumber=None, name=None,builder=None, boat_type=None):
-    """
-    Filter boats by sailnumber, builder, and/or type with case-insensitive partial matching.
-    Returns full dictionaries of matching boats.
-    :param boats: List of boat dictionaries.
-    :param sailnumber: Partial sailnumber to filter by (case-insensitive).
-    :param name: Partial name to filter by (case-insensitive).
-    :param builder: Partial builder name to filter by (case-insensitive).
-    :param boat_type: Partial boat type to filter by (case-insensitive).
-    :return: List of dictionaries representing the matching boats.
-    """
-    def matches(field, keyword):
-        """Helper function to check if a field matches the keyword (case-insensitive partial match)."""
-        if not field or not keyword:  # Ignore None fields or empty keywords
-            return False
-        return keyword.lower() in field.lower()
-
-    # Apply filters
-    return [
-        boat for boat in boats
-        if (not sailnumber or matches(boat.get('sailnumber', ''), sailnumber)) and
-           (not name or matches(boat.get('name', ''), name)) and
-           (not builder or matches(boat.get('boat', {}).get('builder', ''), builder)) and
-           (not boat_type or matches(boat.get('boat', {}).get('type', ''), boat_type))
-    ]
-
-def get_boat_index_by_sailnumber(boats, sailnumber):
-    """
-    Return the index of a boat with the given sailnumber (without an explicit loop).
-    :param boats: List of boat dictionaries.
-    :param sailnumber: Sailnumber to search for (exact match).
-    :return: Index of the boat or None if not found.
-    """
-    return next((index for index, boat in enumerate(boats) if boat.get('sailnumber') == sailnumber), None)
 
 #%% Functions for Polars
 def get_polar_data(boat):
@@ -187,32 +153,6 @@ def plot_half_polar_data_cubicSpline(boat, polar_data):
 
     # Show the plot
     plt.show()
-
-
-#%% calc and plot course diagram with full polar for given TWS
-
-
-def plot_polar_with_course_diagram(A, B, polar_data, TWS, TWD=90, method = 'VMC'):
-    """
-    Plot a polar diagram using TWA conventions and a Cartesian AB course diagram with wind direction.
-    """
-    # Extract coordinates and calculate the intended COG relative to TWD
-    x_A, y_A = A
-    x_B, y_B = B
-    COG = np.degrees(np.arctan2(x_B - x_A,y_B - y_A)) % 360
-    TWA_VMC = (COG - TWD) % 360
-    if TWA_VMC > 180:
-        TWA_VMC = 360 - TWA_VMC  # Reflect for polar symmetry
-    print(f"COG: {COG:.2f}°, TWA_VMC (relative to wind): {TWA_VMC:.2f}°")
-
-    # Interpolate the polar curve for the given TWS
-    polar_line = interpolate_polar_curve(polar_data, TWS)
-    if polar_line is None:
-        print("Error: Unable to interpolate polar curve for the given TWS.")
-        return
-
-    plot_course_diagram_with_tack(A, B, TWD, polar_line, TWA_VMC)
-
 
 
 def calculate_tack_or_jibe(TWAs, SOWs, A, B, TWD):
